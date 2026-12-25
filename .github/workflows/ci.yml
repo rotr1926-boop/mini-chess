@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show toolchain versions
+        run: |
+          gcc --version | head -n 1
+          python3 --version
+
+      - name: Build engine
+        run: make -j"$(nproc)"
+
+      - name: Run unit, perft and UCI tests
+        run: make test
+
+      - name: Run perft target
+        run: make perft
+
+      - name: Run sanitizer tests (ASan + UBSan)
+        run: make test-san
