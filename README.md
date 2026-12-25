@@ -20,18 +20,18 @@ The project is meant to be readable as well as fast: the rules, hashing, search,
 - **Search**: iterative-deepening fail-soft negamax alpha-beta with principal variation search (PVS), triangular PV table, transposition-table cutoffs and move ordering, quiescence search (captures, promotions, check evasions, stand-pat, delta pruning), MVV-LVA/promotion/killer/history ordering, guarded null-move pruning, capped check extensions, non-PV late move reductions, and draw scoring.
 - **Transposition table**: 16-byte entries with full 64-bit key verification, depth, bound flag (`EXACT`/`LOWER`/`UPPER`), best move and generation-based aging; mate scores are stored relative to the root and converted on probe. Size is configurable from 1 to 4096 MiB; cleared on `ucinewgame` and `Clear Hash`.
 - **Time management and protocol**: UCI loop with a separate search pthread, atomic stop flag, serialized output, working `isready`/`stop`/`quit` during long searches, `go` limits (`depth`, `nodes`, `movetime`, `wtime`/`btime`, `winc`/`binc`, `movestogo`, `infinite`), debug commands `d` and `perft N`.
-- **Graphical app (`mini-chess-gui`)**: SDL2 + SDL2_ttf board with warm cream/terracotta squares, outlined Unicode chess pieces rendered at square size, coordinates, last-move/selection/check highlights, legal-move dots and capture rings, and a dark modern sidebar. Mouse-driven selection and promotion picker, New Game / Undo / Flip Board / White / Black / engine-time controls and keyboard shortcuts. Status card (Your move, Check!, Engine thinking…, checkmate/stalemate, fifty-move/threefold/insufficient-material draws), animated engine indicator, depth/score/nodes/time read from UCI `info`, SAN move history with result tag, no duplicated rules code (it links the shared `libchesscore.a`). Engine runs as a non-blocking `fork`+pipe UCI subprocess with handshake timeouts, stale-`bestmove` barriers, bestmove validation against local legal movegen, watchdog timeout, graceful crash/missing-engine messages, and clean reap on exit or SIGTERM. Headless `--screenshot`, `--demo-moves`, `--script-file` and `--smoke` modes support screenshots and automated mouse-flow tests.
-- **Tests**: C unit suite, perft suite (standard and deep known values plus tricky edge positions), independent Python rules model, Python UCI integration suite, GUI logic unit tests (993 checks), GUI Xvfb/X11 integration tests (12 tests), ASan+UBSan build target and ThreadSanitizer target. See [Tests](#tests).
+- **Graphical app (`mini-chess-gui`)**: SDL2 + SDL2_ttf + SDL2_image board with warm cream/terracotta squares, original Staunton-inspired vector piece sprites rasterized to 256×256 transparent PNGs and scaled with linear filtering (12 white/black pieces: king, queen, rook, bishop, knight, pawn), coordinates, last-move/selection/check highlights, legal-move dots and capture rings, and a dark modern sidebar. Mouse-driven selection and promotion picker, New Game / Undo / Flip Board / White / Black / engine-time controls and keyboard shortcuts. Status card (Your move, Check!, Engine thinking…, checkmate/stalemate, fifty-move/threefold/insufficient-material draws), animated engine indicator, depth/score/nodes/time read from UCI `info`, SAN move history with result tag, no duplicated rules code (it links the shared `libchesscore.a`). Engine runs as a non-blocking `fork`+pipe UCI subprocess with handshake timeouts, stale-`bestmove` barriers, bestmove validation against local legal movegen, watchdog timeout, graceful crash/missing-engine messages, and clean reap on exit or SIGTERM. Headless `--screenshot`, `--demo-moves`, `--script-file` and `--smoke` modes support screenshots and automated mouse-flow tests.
+- **Tests**: C unit suite, perft suite (standard and deep known values plus tricky edge positions), independent Python rules model, Python UCI integration suite, GUI logic unit tests (993 checks), GUI Xvfb/X11 integration tests (12 tests, including sprite-path/fallback checks), ASan+UBSan build target and ThreadSanitizer target. See [Tests](#tests).
 
 ## Build
 
 Requirements: a C11 compiler (tested with GCC 16.2.1), `make`, POSIX threads, and Python 3 for the integration/benchmark scripts. The engine uses a few POSIX interfaces (`pthreads`, `clock_gettime`, `getline`, `strtok_r`); it targets Linux/Unix-like systems.
 
-The optional graphical front end additionally needs SDL2 and SDL2_ttf development packages (`pkg-config` names `sdl2` and `SDL2_ttf`; on Debian/Ubuntu `libsdl2-dev libsdl2-ttf-dev`, on Arch `sdl2 sdl2_ttf`), a TrueType font with Unicode chess glyphs such as DejaVu Sans (`fonts-dejavu-core`), and for headless screenshots/tests `xvfb`, `xdotool` and (optionally, for PNG output) ImageMagick. The engine-only build does not need any of these.
+The optional graphical front end additionally needs SDL2, SDL2_ttf and SDL2_image development packages (`pkg-config` names `sdl2`, `SDL2_ttf` and `SDL2_image`; on Debian/Ubuntu `libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev`, on Arch `sdl2 sdl2_ttf sdl2_image`), a TrueType font for interface text (and fallback chess glyphs) such as DejaVu Sans (`fonts-dejavu-core`), and for headless screenshots/tests `xvfb`, `xdotool` and (optionally, for PNG output) ImageMagick. The original piece sprites are bundled under `assets/pieces/` (SVG sources and 256×256 PNGs); `rsvg-convert` (librsvg) or ImageMagick is only needed to regenerate them with `scripts/make-pieces.sh`. The engine-only build does not need any of these.
 
 ```sh
 make                 # builds ./mini-chess from separate objects in build/ (engine only, fast)
-make gui             # builds ./mini-chess-gui (links build/libchesscore.a + SDL2 + SDL2_ttf)
+make gui             # builds ./mini-chess-gui (links build/libchesscore.a + SDL2 + SDL2_ttf + SDL2_image)
 make test            # unit, perft, UCI, GUI logic and GUI integration tests (needs xvfb)
 make perft           # standalone standard perft suite
 make perft-deep      # optional deep perft values (~18 s here, 594M nodes)
@@ -75,7 +75,8 @@ make gui
 | `--movetime MS` | Time budget per engine move, 10..600000 ms (default 1000). |
 | `--fen FEN` | Start from a FEN instead of the initial position. The human plays the side to move unless `--human-color` is given. |
 | `--human-color white\|black` | Side controlled by the mouse. Choosing Black flips the board so Black is at the bottom. |
-| `--font PATH` | TrueType font containing chess glyphs (default: DejaVu Sans search). |
+| `--font PATH` | TrueType font for interface text and fallback chess glyphs (default: DejaVu Sans search). |
+| `--assets DIR` | Directory containing the 12 piece sprites (`wK.png` … `bP.png`, default: search next to the executable, `./assets/pieces`, then the build-time source path). Also configurable with `MINI_CHESS_ASSETS`. |
 | `--demo-moves "..."` | Space-separated UCI moves applied in order on startup (both sides). If it is the engine's turn afterwards, the engine computes a reply. |
 | `--select SQUARE` | Pre-select a square for a demo/screenshot (e.g. `f3`). |
 | `--demo` | Play `--demo-moves` (default: a short Italian setup) and continue interactively. |
@@ -85,7 +86,7 @@ make gui
 | `--state-file PATH` | Atomically rewrite a small `key value` state file whenever the UI state changes (used by tooling/tests). |
 | `--help` | Show usage and exit. |
 
-Fonts: the GUI probes `/usr/share/fonts/TTF/DejaVuSans.ttf`, `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`, `/usr/share/fonts/dejavu/DejaVuSans.ttf` and a few common fallbacks, and requires a font that provides all Unicode chess glyphs U+2654..U+265F. If none is found it prints a clear install hint (`fonts-dejavu-core`) and exits with status 1. Pieces are rendered at square size from SDL2_ttf's filled glyphs: cream fill with a dark rim for White, near-black fill with a light rim for Black, so they stay crisp on both square colours without any bitmap assets.
+Fonts and piece artwork: the GUI probes `/usr/share/fonts/TTF/DejaVuSans.ttf`, `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`, `/usr/share/fonts/dejavu/DejaVuSans.ttf` and a few common fallbacks, and requires a font that provides all Unicode chess glyphs U+2654..U+265F. If none is found it prints a clear install hint (`fonts-dejavu-core`) and exits with status 1. The pieces themselves are original Staunton-inspired vector designs drawn for this project under the MIT license: `assets/pieces/wK.svg` … `bP.svg` (256×256 viewBox, shared pedestal/baseline, dark outlines, soft gradients and highlights; black pieces carry a light rim so they stay legible on dark squares) and matching 256×256 transparent PNGs rasterized by `scripts/make-pieces.sh` (see `assets/pieces/README.md`). SDL2_image loads and caches one texture per piece (`IMG_INIT_PNG`, linear scaling via `SDL_HINT_RENDER_SCALE_QUALITY`/`SDL_SetTextureScaleMode`), and the same textures are drawn at 85 px on the board and inside the promotion picker. Assets are resolved at runtime via `--assets DIR` / `MINI_CHESS_ASSETS`, then `<executable dir>/assets/pieces`, then `./assets/pieces`, then the compile-time source path, so the GUI works from any working directory. If the sprites cannot be loaded (or SDL2_image lacks PNG support) it prints a warning and falls back to the original SDL2_ttf Unicode glyph rendering (cream fill with dark rim / near-black fill with light rim), so the GUI still works.
 
 ### Controls
 
@@ -132,7 +133,7 @@ xvfb-run -a -w 0.3 -s "-screen 0 1280x800x24" ./mini-chess-gui --smoke --engine 
 The GUI test suite lives in two layers:
 
 - **`tests/gui_logic_tests.c`** (C, no SDL/X needed): layout and board→pixel mapping for both orientations, button/promotion hit-testing, UCI `info`/`bestmove` parsing and White-POV score conversion, click/selection state machine, SAN (castling, disambiguation, captures, en passant, promotions, check/mate), promotion flow, check/checkmate/stalemate/fifty-move/threefold/insufficient-material detection, status/info formatting, undo for both colours, and the subprocess wrapper (spawn, handshake, real search, bestmove legality, crash detection, kill/reap, missing binary, default engine discovery). **993 checks**.
-- **`tests/gui_tests.py`** (Python stdlib, runs every GUI under its own `xvfb-run` or private `Xvfb`): argument validation, `--smoke` with default engine discovery, scripted click→engine reply→undo→flip→new game, play as Black on a flipped board, promotion overlay cancel/choice/undo, checkmate demo + undo, PNG/PPM screenshot pixel validation (1120×760, non-blank, metadata clean), missing engine, engine crash mid-search, hanging engine watchdog timeout, **real X11 mouse clicks and Escape via `xdotool`** (including a real click on Undo and Play as Black) with checks that the engine process disappears, and `SIGTERM` cleanup. **12 tests**.
+- **`tests/gui_tests.py`** (Python stdlib, runs every GUI under its own `xvfb-run` or private `Xvfb`): argument validation, `--smoke` with default engine discovery, scripted click→engine reply→undo→flip→new game, play as Black on a flipped board, promotion overlay cancel/choice/undo, checkmate demo + undo, PNG/PPM screenshot pixel validation (1120×760, non-blank, metadata clean) including the 12 SVG/PNG piece assets, sprite loading from a temporary cwd with an absolute binary path, explicit `--assets DIR`, and missing-assets glyph fallback (warning plus a visibly different but valid frame), missing engine, engine crash mid-search, hanging engine watchdog timeout, **real X11 mouse clicks and Escape via `xdotool`** (including a real click on Undo and Play as Black) with checks that the engine process disappears, and `SIGTERM` cleanup. **12 tests**.
 
 ## UCI usage and example session
 
@@ -215,7 +216,7 @@ src/
   search.c/.h    iterative-deepening search, quiescence, time/node checks
   uci.c/.h       UCI loop, command parsing, worker thread, output lock
   main.c         entry point
-  gui.c          SDL2/SDL2_ttf rendering, event loop, demo/screenshot/script modes
+  gui.c          SDL2/SDL2_ttf/SDL2_image rendering, event loop, demo/screenshot/script modes
   gui_logic.c/.h pure GUI state: layout mapping, clicks, promotion, SAN, status, UCI parsing
   gui_engine.c/.h fork/pipe UCI subprocess wrapper (non-blocking reads, clean shutdown)
 tests/
@@ -225,6 +226,13 @@ tests/
   uci_tests.py      Python UCI integration tests (13 tests)
   gui_logic_tests.c C GUI logic + engine-wrapper tests (993 checks)
   gui_tests.py      Python GUI integration tests under Xvfb / xdotool (12 tests)
+assets/
+  pieces/
+    wK.svg … bP.svg  original vector piece designs (256×256 viewBox, MIT)
+    wK.png … bP.png  256×256 transparent sprites rasterized from the SVGs
+    README.md        artwork/regeneration notes
+scripts/
+  make-pieces.sh  rasterizes assets/pieces/*.svg to 256×256 PNGs (rsvg-convert/ImageMagick)
 docs/
   screenshots/
     gui.png         main README screenshot (selection, legal moves, engine info, history)
@@ -234,7 +242,7 @@ tools/
   benchmark.py   fixed-depth/time benchmarks and tactics suite
 ```
 
-The build produces the engine `./mini-chess` (default target), the graphical app `./mini-chess-gui` (`make gui`), shared rules objects/`build/libchesscore.a`, and test binaries under `build/`.
+The build produces the engine `./mini-chess` (default target), the graphical app `./mini-chess-gui` (`make gui`), shared rules objects/`build/libchesscore.a`, and test binaries under `build/`. `make clean` removes build artifacts and binaries but never the checked-in assets or screenshots.
 
 ### Board representation and rules
 
@@ -412,18 +420,18 @@ Result: **7/7 solved** in the measured run. This is a small sanity suite, not a 
 
 4. **GUI logic and engine-wrapper tests** (`tests/gui_logic_tests.c`, **993 checks**): board-to-pixel mapping in both orientations and inverted hit-testing; button/promotion hit rectangles; UCI `info`/`bestmove` parsing with White-POV score conversion; initial state, click selection, switching, deselecting and illegal-click handling; SAN generation (castling, file/rank disambiguation, captures, en passant, promotions, check/mate); promotion overlay open/cancel/choose for Q/R/B/N and capture promotions; check, checkmate for either side, stalemate, fifty-move, checkmate precedence over fifty-move, threefold repetition and insufficient material; status and engine-info text formatting; undo of human/engine move pairs for both colours and after checkmate; explicit human colour and FEN reset behaviour; and the engine wrapper against the real `./mini-chess` binary (spawn, UCI handshake, `go movetime`, bestmove legality, missing binary error, exit-during-handshake, mid-search SIGKILL detection and reaping, `gui_engine_kill`, default discovery).
 
-5. **GUI integration tests** (`tests/gui_tests.py`, **12 tests**, Python stdlib): each GUI runs under `xvfb-run` with `-w 0.3` (or a private `Xvfb` for the X11 input tests), never on an existing display. They check help/argument errors; the built-in `--smoke` flow and default engine discovery; scripted mouse clicks through SDL's event queue with a real engine reply; play as Black with flipped board and engine's first move; undo via button and `U` key; promotion overlay cancel/choice and engine reply after promoting; Scholar's-mate demo, undo and New Game; PNG/PPM `--screenshot` readback (1120×760, pixel variance/colour checks, no text metadata); missing-engine and crash-during-search error states; hanging-engine watchdog timeout; **real X11 mouse clicks and `Escape` via `xdotool`** (e2→e4 with an engine reply, Undo button, Play as Black button, flipped-board e7→e5) verifying the state file and that the engine child process is gone after exit; and `SIGTERM` cleanup of the engine child.
+5. **GUI integration tests** (`tests/gui_tests.py`, **12 tests**, Python stdlib): each GUI runs under `xvfb-run` with `-w 0.3` (or a private `Xvfb` for the X11 input tests), never on an existing display. They check help/argument errors; the built-in `--smoke` flow and default engine discovery; scripted mouse clicks through SDL's event queue with a real engine reply; play as Black with flipped board and engine's first move; undo via button and `U` key; promotion overlay cancel/choice and engine reply after promoting; Scholar's-mate demo, undo and New Game; PNG/PPM `--screenshot` readback (1120×760, pixel variance/colour checks, no text metadata); piece-asset presence (12 SVG + 12 256×256 PNG with transparent channel and metadata-clean chunks), sprite loading from a temporary cwd via absolute path and via `--assets DIR` (pixel-identical frames), and missing-sprites fallback (clear warning, exit 0, valid frame that differs from the sprite rendering); missing-engine and crash-during-search error states; hanging-engine watchdog timeout; **real X11 mouse clicks and `Escape` via `xdotool`** (e2→e4 with an engine reply, Undo button, Play as Black button, flipped-board e7→e5) verifying the state file and that the engine child process is gone after exit; and `SIGTERM` cleanup of the engine child.
 
 ### Final verification runs on this machine
 
-- `make test`: unit tests **3425 checks / 0 failures**; perft **31/31** (16,590,421 nodes, 488 ms); Python UCI **13/13 passed**; GUI logic **993 checks / 0 failures**; GUI integration **12/12 passed** (13.1 s, including the engine-watchdog test).
-- `make test-san` (ASan + UBSan, `detect_leaks=1`, GUI binary and logic tests also built with sanitizers): unit **3425 / 0**; standard perft **31/31** (2,184 ms, ~7.6M NPS under sanitizers); Python UCI **13/13 passed**; GUI logic **993 / 0**; GUI integration **12/12 passed** (14.9 s); no sanitizer, leak or undefined-behaviour findings.
+- `make test`: unit tests **3425 checks / 0 failures**; perft **31/31** (16,590,421 nodes, 479 ms); Python UCI **13/13 passed**; GUI logic **993 checks / 0 failures**; GUI integration **12/12 passed** (14.8 s, including the sprite-path/fallback checks and the engine-watchdog test).
+- `make test-san` (ASan + UBSan, `detect_leaks=1`, GUI binary and logic tests also built with sanitizers): unit **3425 / 0**; standard perft **31/31** (2,198 ms, ~7.5M NPS under sanitizers); Python UCI **13/13 passed**; GUI logic **993 / 0**; GUI integration **12/12 passed** (17.3 s, including sprite loading and glyph fallback); no sanitizer, leak or undefined-behaviour findings.
 - `make test-tsan` (ThreadSanitizer): unit **3425 / 0**; quick perft **20/20**; Python UCI **13/13 passed** (including concurrent `isready`/`stop`/`quit`/self-play scenarios), no races reported.
 - Python UCI suite repeated 10 consecutive times on the `-O2` binary: **13/13 passed every run**.
 - `make perft-deep`: **6/6** deep values, 593,631,134 nodes in 17,651 ms.
 - Clean build of `make -j$(nproc) all gui` with `-Wall -Wextra -Wpedantic`: no warnings.
 
-CI (`.github/workflows/ci.yml`) installs `libsdl2-dev libsdl2-ttf-dev xvfb imagemagick xdotool fonts-dejavu-core`, builds with `make -j$(nproc) all gui`, and runs `make test`, `make perft` and `make test-san`. The deep perft and TSan targets are intentionally optional/local to keep CI time and runner variance modest.
+CI (`.github/workflows/ci.yml`) installs `libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev xvfb imagemagick xdotool fonts-dejavu-core`, builds with `make -j$(nproc) all gui`, and runs `make test`, `make perft` and `make test-san`. The deep perft and TSan targets are intentionally optional/local to keep CI time and runner variance modest.
 
 ## Limitations and roadmap
 
@@ -436,7 +444,7 @@ Honest scope of the current implementation:
 - **FEN leniency/validation boundaries.** Four/five-field FENs are accepted with defaulted clocks, and castling letters may be given in any order; deeper retrograde legality (e.g., impossible check histories or all promoted-material histories) is not exhaustively proven.
 - **Hash and time management.** `Hash` is 1..4096 MiB and is resized/cleared synchronously after joining a search. Time allocation is a simple heuristic, not a trained time manager; `movetime` deliberately uses 90% of the budget and the last aborted iteration is discarded.
 - **Platform.** POSIX (pthreads, `clock_gettime`, `getline`, `strtok_r`, `fork`/`exec`); not a Windows-native build.
-- **GUI scope.** `mini-chess-gui` uses SDL2 + SDL2_ttf and a system font with Unicode chess glyphs (no font is bundled); it has click-click movement rather than drag-and-drop, no sounds, no chess clocks, and no PGN/FEN export or copy button. It plays the engine at a fixed per-move time budget (presets or `--movetime`) rather than managing a game clock, and uses a single engine process. Draws are adjudicated from the engine's rules helpers as described above (threefold is claimed as soon as the position occurs for the third time).
+- **GUI scope.** `mini-chess-gui` uses SDL2 + SDL2_ttf + SDL2_image with bundled original PNG piece sprites and a system font for interface text (and fallback glyphs; no font is bundled); it has click-click movement rather than drag-and-drop, no sounds, no chess clocks, and no PGN/FEN export or copy button. It plays the engine at a fixed per-move time budget (presets or `--movetime`) rather than managing a game clock, and uses a single engine process. Draws are adjudicated from the engine's rules helpers as described above (threefold is claimed as soon as the position occurs for the third time).
 
 Natural next steps: mobility and king-attack evaluation terms, SEE and better capture pruning, aspiration windows and futility pruning, depth-based history aging, optional opening book, MultiPV, pondering, eventually multi-threaded search (Lazy SMP), and GUI conveniences such as drag-and-drop, clocks, PGN/FEN export, and sound.
 

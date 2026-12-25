@@ -17,6 +17,7 @@
 
 #include <SDL.h>
 #include <SDL_ttf.h>
+#include <SDL_image.h>
 
 #include <ctype.h>
 #include <errno.h>
@@ -134,6 +135,7 @@ typedef struct App {
     char *demo_moves;
     char *select_arg;
     char *font_arg;
+    char *assets_arg;
     char *screenshot_arg;
     char *script_file;
     char *state_file;
@@ -146,6 +148,10 @@ typedef struct App {
     int piece_font_size;
     TTF_Font *fonts[FONT_MAX_SIZE + 1][2];
     SDL_Texture *pieces[12];
+    char assets_dir[1400];
+    bool pieces_from_sprites;
+    bool img_started;
+    bool img_png;
     SDL_Cursor *cursor_arrow;
     SDL_Cursor *cursor_hand;
     bool hand_cursor;
@@ -556,11 +562,95 @@ static SDL_Texture *build_piece_texture(App *a, TTF_Font *font, int glyph,
     SDL_Texture *tex = SDL_CreateTextureFromSurface(a->ren, dst);
     SDL_FreeSurface(dst);
     SDL_FreeSurface(mask);
-    if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    if (tex) {
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+    }
     return tex;
 }
 
+static const char *const PIECE_SPRITE_FILES[12] = {
+    "wP.png", "wN.png", "wB.png", "wR.png", "wQ.png", "wK.png",
+    "bP.png", "bN.png", "bB.png", "bR.png", "bQ.png", "bK.png"
+};
+
+static bool load_piece_sprites(App *a, const char *dir) {
+    SDL_Texture *loaded[12] = {0};
+    char path[2000];
+    for (int p = 0; p < 12; p++) {
+        int n = snprintf(path, sizeof(path), "%s/%s", dir, PIECE_SPRITE_FILES[p]);
+        if (n < 0 || (size_t)n >= sizeof(path)) goto fail;
+        SDL_Surface *surf = IMG_Load(path);
+        if (!surf) goto fail;
+        SDL_Texture *tex = SDL_CreateTextureFromSurface(a->ren, surf);
+        SDL_FreeSurface(surf);
+        if (!tex) goto fail;
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+        loaded[p] = tex;
+    }
+    for (int p = 0; p < 12; p++) a->pieces[p] = loaded[p];
+    snprintf(a->assets_dir, sizeof(a->assets_dir), "%s", dir);
+    a->pieces_from_sprites = true;
+    return true;
+fail:
+    for (int p = 0; p < 12; p++) {
+        if (loaded[p]) SDL_DestroyTexture(loaded[p]);
+    }
+    return false;
+}
+
+static bool pieces_dir_from_exe(char *out, size_t outsz) {
+    char exe[1024];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (n <= 0 || (size_t)n >= sizeof(exe)) return false;
+    exe[n] = '\0';
+    char *slash = strrchr(exe, '/');
+    if (!slash) return false;
+    if (slash == exe) slash[1] = '\0';
+    else *slash = '\0';
+    int w = snprintf(out, outsz, "%s/assets/pieces", exe);
+    return w > 0 && (size_t)w < outsz;
+}
+
+static bool load_piece_sprites_auto(App *a) {
+    const char *explicit_dir = a->assets_arg;
+    if (!explicit_dir || !*explicit_dir) {
+        const char *env = getenv("MINI_CHESS_ASSETS");
+        if (env && *env) explicit_dir = env;
+    }
+    if (explicit_dir && *explicit_dir) {
+        if (load_piece_sprites(a, explicit_dir)) return true;
+        fprintf(stderr,
+                "mini-chess-gui: warning: could not load piece sprites from '%s'; "
+                "falling back to Unicode chess glyphs\n", explicit_dir);
+        return false;
+    }
+    char cand[1600];
+    if (pieces_dir_from_exe(cand, sizeof(cand)) && load_piece_sprites(a, cand)) return true;
+    char cwd[1024];
+    if (getcwd(cwd, sizeof(cwd))) {
+        int w = snprintf(cand, sizeof(cand), "%s/assets/pieces", cwd);
+        if (w > 0 && (size_t)w < sizeof(cand) && load_piece_sprites(a, cand)) return true;
+    }
+#ifdef MC_PIECES_DIR
+    if (load_piece_sprites(a, MC_PIECES_DIR)) return true;
+#endif
+    fprintf(stderr,
+            "mini-chess-gui: warning: piece sprites not found next to the executable, "
+            "in ./assets/pieces or in the build-time source tree; "
+            "falling back to Unicode chess glyphs\n");
+    return false;
+}
+
 static bool build_piece_textures(App *a) {
+    if (a->img_png && load_piece_sprites_auto(a)) return true;
+    if (!a->img_png) {
+        fprintf(stderr,
+                "mini-chess-gui: warning: SDL2_image PNG support is unavailable (%s); "
+                "falling back to Unicode chess glyphs\n", IMG_GetError());
+    }
+
     /* Choose the largest font size whose tallest chess glyph fits the square. */
     int chosen = 0;
     SDL_Color white = {255, 255, 255, 255};
@@ -2180,10 +2270,12 @@ static void app_cleanup(App *a) {
     free(a->demo_moves);
     free(a->select_arg);
     free(a->font_arg);
+    free(a->assets_arg);
     free(a->screenshot_arg);
     free(a->script_file);
     free(a->state_file);
     TTF_Quit();
+    if (a->img_started) IMG_Quit();
     SDL_Quit();
 }
 
@@ -2273,7 +2365,8 @@ static void print_usage(FILE *out) {
             "  --movetime MS        engine time per move in milliseconds (default 1000)\n"
             "  --fen FEN            start from a FEN instead of the initial position\n"
             "  --human-color C      play as white or black (default: side to move, else white)\n"
-            "  --font PATH          TrueType font with chess glyphs (default: DejaVu Sans)\n"
+            "  --font PATH          TrueType font with chess glyphs (fallback, default: DejaVu Sans)\n"
+            "  --assets DIR         directory with wK.png..bP.png piece sprites\n"
             "  --demo-moves \"...\"   space-separated UCI moves applied on startup (both sides);\n"
             "                       the engine replies if it is its turn afterwards\n"
             "  --select SQUARE      select a square after the demo moves (e.g. g1)\n"
@@ -2354,6 +2447,10 @@ int main(int argc, char **argv) {
             NEXT_VAL();
             free(a->font_arg);
             a->font_arg = strdup(val);
+        } else if (strcmp(arg, "--assets") == 0) {
+            NEXT_VAL();
+            free(a->assets_arg);
+            a->assets_arg = strdup(val);
         } else if (strcmp(arg, "--demo-moves") == 0) {
             NEXT_VAL();
             free(a->demo_moves);
@@ -2450,6 +2547,11 @@ int main(int argc, char **argv) {
         goto shutdown_early;
     }
     {
+        int img_flags = IMG_Init(IMG_INIT_PNG);
+        a->img_started = true;
+        a->img_png = (img_flags & IMG_INIT_PNG) != 0;
+    }
+    {
         char err[256] = "";
         if (!find_font(a, a->font_arg, err, sizeof(err))) {
             fprintf(stderr, "mini-chess-gui: %s\n", err);
@@ -2467,6 +2569,7 @@ int main(int argc, char **argv) {
         goto shutdown_early;
     }
     SDL_SetWindowMinimumSize(a->win, 840, 570);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
     a->ren = SDL_CreateRenderer(a->win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!a->ren) {
         a->ren = SDL_CreateRenderer(a->win, -1, SDL_RENDERER_SOFTWARE);

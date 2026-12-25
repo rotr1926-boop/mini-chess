@@ -48,7 +48,7 @@ def require(cond, msg):
         raise TestFailure(msg)
 
 
-def run_gui(args, engine=ENGINE, timeout=30):
+def run_gui(args, engine=ENGINE, timeout=30, cwd=REPO):
     """Runs the GUI under xvfb-run and returns (returncode, stdout, stderr)."""
     cmd = list(XVFB_ARGS) + [GUI]
     if engine is not None:
@@ -56,7 +56,7 @@ def run_gui(args, engine=ENGINE, timeout=30):
     cmd += list(args)
     proc = subprocess.Popen(
         cmd,
-        cwd=REPO,
+        cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -118,9 +118,11 @@ def parse_png(path):
         chunks.append((typ, payload))
     require(chunks and chunks[0][0] == b"IHDR", "missing IHDR")
     w, h = struct.unpack(">II", chunks[0][1][:8])
+    bit_depth, color_type = chunks[0][1][8], chunks[0][1][9]
     idat = b"".join(p for t, p in chunks if t == b"IDAT")
     text = b" ".join(p for t, p in chunks if t in (b"tEXt", b"iTXt", b"zTXt"))
-    return {"w": w, "h": h, "size": len(data), "idat": len(idat), "text": text}
+    return {"w": w, "h": h, "size": len(data), "idat": len(idat), "text": text,
+            "bit_depth": bit_depth, "color_type": color_type}
 
 
 def tool_path(name):
@@ -216,7 +218,8 @@ def fake_engine_script(td, name, body):
 def test_help_and_argument_errors():
     r = subprocess.run([GUI, "--help"], cwd=REPO, capture_output=True, text=True, timeout=10)
     require(r.returncode == 0, f"--help exit {r.returncode}")
-    for flag in ("--engine", "--movetime", "--fen", "--screenshot", "--script-file", "--smoke"):
+    for flag in ("--engine", "--movetime", "--fen", "--assets", "--screenshot",
+                 "--script-file", "--smoke"):
         require(flag in r.stdout, f"--help does not mention {flag}")
     r = subprocess.run([GUI, "--fen", "not-a-fen", "--screenshot", "/tmp/never.ppm"],
                        cwd=REPO, capture_output=True, text=True, timeout=10)
@@ -457,6 +460,66 @@ def test_screenshot_modes():
         )
         assert_rc(rc, err, 0, "fen black screenshot")
         assert_nonblank_png(fenshot, "fen screenshot")
+
+        # Piece sprites: 12 SVG + 12 transparent 256x256 PNG assets, free of text metadata.
+        assets = os.path.join(REPO, "assets", "pieces")
+        require(os.path.isdir(assets), f"missing piece asset directory {assets}")
+        for color in ("w", "b"):
+            for piece in "KQRBNP":
+                svg = os.path.join(assets, color + piece + ".svg")
+                png = os.path.join(assets, color + piece + ".png")
+                require(os.path.isfile(svg), f"missing piece SVG {svg}")
+                require(os.path.isfile(png), f"missing piece PNG {png}")
+                with open(svg, "r", encoding="utf-8") as f:
+                    svg_text = f.read()
+                require("<svg" in svg_text and 'viewBox="0 0 256 256"' in svg_text,
+                        f"unexpected SVG header in {svg}")
+                info = parse_png(png)
+                require((info["w"], info["h"]) == (256, 256),
+                        f"{png}: expected 256x256, got {info['w']}x{info['h']}")
+                require(info["bit_depth"] == 8 and info["color_type"] == 6,
+                        f"{png}: expected 8-bit RGBA, got depth {info['bit_depth']} type {info['color_type']}")
+                require(info["size"] > 2000, f"{png}: sprite suspiciously small")
+                require(FORBIDDEN.encode() not in info["text"].lower(),
+                        f"{png}: forbidden metadata text in sprite")
+
+        # Running from a temp cwd through the absolute binary path still finds
+        # the sprites (relative to the executable or build-time source tree),
+        # and explicit --assets DIR reproduces the same frame pixel for pixel.
+        cwd_ppm = os.path.join(td, "cwd_start.ppm")
+        rc, out, err = run_gui(
+            ["--screenshot", cwd_ppm], engine=None, timeout=25, cwd=td
+        )
+        assert_rc(rc, err, 0, "screenshot from temp cwd")
+        require("falling back" not in err, f"sprites failed to load from temp cwd: {err}")
+        assert_nonblank_ppm(cwd_ppm, "temp-cwd sprite screenshot")
+        explicit_ppm = os.path.join(td, "explicit_start.ppm")
+        rc, out, err = run_gui(
+            ["--assets", assets, "--screenshot", explicit_ppm],
+            engine=None, timeout=25, cwd=td,
+        )
+        assert_rc(rc, err, 0, "screenshot with explicit --assets")
+        require("falling back" not in err, f"explicit --assets failed: {err}")
+        w1, h1, px1 = read_ppm(cwd_ppm)
+        w2, h2, px2 = read_ppm(explicit_ppm)
+        require((w1, h1) == (w2, h2) and px1 == px2,
+                "temp-cwd and explicit --assets screenshots differ")
+
+        # Missing sprites: warn clearly and fall back to Unicode glyphs, still
+        # producing a valid frame with different piece pixels and exit code 0.
+        fallback_ppm = os.path.join(td, "fallback_start.ppm")
+        rc, out, err = run_gui(
+            ["--assets", os.path.join(td, "no-such-assets"), "--screenshot", fallback_ppm],
+            engine=None, timeout=25, cwd=td,
+        )
+        assert_rc(rc, err, 0, "missing sprites fallback")
+        require("falling back to Unicode chess glyphs" in err,
+                f"missing fallback warning: {err!r}")
+        assert_nonblank_ppm(fallback_ppm, "glyph-fallback screenshot")
+        _, _, pxf = read_ppm(fallback_ppm)
+        require(len(pxf) == len(px1), "fallback screenshot size changed")
+        diff = sum(1 for a, b in zip(px1[::11], pxf[::11]) if a != b)
+        require(diff > 200, f"fallback glyph frame did not differ from sprite frame ({diff})")
 
 
 def test_engine_missing_is_graceful():

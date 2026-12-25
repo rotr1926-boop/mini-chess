@@ -1,12 +1,14 @@
 CC ?= cc
 CFLAGS ?= -O2 -g -std=c11 -Wall -Wextra -Wpedantic -pthread
 CPPFLAGS ?= -D_POSIX_C_SOURCE=200809L -Isrc
+PIECES_DIR := $(CURDIR)/assets/pieces
+CPPFLAGS += -DMC_PIECES_DIR=\"$(PIECES_DIR)\"
 LDFLAGS ?= -pthread
 PKG_CONFIG ?= pkg-config
 
-# SDL2 + SDL2_ttf are only needed for the optional graphical front end.
-SDL_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_ttf 2>/dev/null)
-SDL_LIBS := $(shell $(PKG_CONFIG) --libs sdl2 SDL2_ttf 2>/dev/null)
+# SDL2 + SDL2_ttf + SDL2_image are only needed for the optional graphical front end.
+SDL_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_ttf SDL2_image 2>/dev/null)
+SDL_LIBS := $(shell $(PKG_CONFIG) --libs sdl2 SDL2_ttf SDL2_image 2>/dev/null)
 
 BUILD_DIR := build
 BIN := mini-chess
@@ -32,7 +34,7 @@ all: $(BIN)
 help:
 	@echo "mini-chess build targets:"
 	@echo "  make / make all   build the UCI engine ./$(BIN)"
-	@echo "  make gui          build the graphical app ./$(GUI_BIN) (needs SDL2 + SDL2_ttf)"
+	@echo "  make gui          build the graphical app ./$(GUI_BIN) (needs SDL2, SDL2_ttf, SDL2_image)"
 	@echo "  make test         engine tests + GUI logic tests + GUI integration tests"
 	@echo "  make perft        standalone perft suite"
 	@echo "  make perft-deep   deep perft suite (slow)"
@@ -54,13 +56,13 @@ $(BUILD_DIR)/%.o: src/%.c $(HEADERS) | $(BUILD_DIR)
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-# --- graphical front end (SDL2 + SDL2_ttf) --------------------------------
+# --- graphical front end (SDL2 + SDL2_ttf + SDL2_image) --------------------
 gui: $(GUI_BIN)
 
 $(GUI_BIN): $(GUI_OBJ) $(CORE_LIB) | $(BUILD_DIR)
 	@if [ -z "$(SDL_LIBS)" ]; then \
-		echo "error: SDL2 and SDL2_ttf are required for 'make gui'."; \
-		echo "       install them with your package manager (e.g. libsdl2-dev libsdl2-ttf-dev on Debian/Ubuntu, sdl2 sdl2_ttf on Arch)."; \
+		echo "error: SDL2, SDL2_ttf and SDL2_image are required for 'make gui'."; \
+		echo "       install them with your package manager (e.g. libsdl2-dev libsdl2-ttf-dev libsdl2-image-dev on Debian/Ubuntu, sdl2 sdl2_ttf sdl2_image on Arch)."; \
 		exit 1; \
 	fi
 	$(CC) $(CFLAGS) $(GUI_OBJ) $(CORE_LIB) -o $@ $(LDFLAGS) $(SDL_LIBS) -lm
