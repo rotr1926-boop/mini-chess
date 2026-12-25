@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Original artwork for mini-chess, released under the MIT License (see LICENSE). -->
+  <title>Original white king chess piece</title>
+  <defs>
+    <linearGradient id="body" x1="0.15" y1="0" x2="0.85" y2="1">
+          <stop offset="0" stop-color="#fffdf7"/>
+          <stop offset="0.42" stop-color="#f9f0df"/>
+          <stop offset="1" stop-color="#e2cfad"/>
+        </linearGradient>
+    <radialGradient id="shadow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#000000" stop-opacity="0.34"/>
+      <stop offset="0.62" stop-color="#000000" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="128" cy="236" rx="98" ry="13" fill="url(#shadow)"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <g fill="url(#body)" stroke="#2a1f18" stroke-width="5.5">
+      <path d="M 94 150 C 100 172 88 190 78 203 L 178 203 C 168 190 156 172 162 150 C 152 158 142 162 128 162 C 114 162 104 158 94 150 Z"/>
+      <path d="M 76 138 C 76 150 98 160 128 160 C 158 160 180 150 180 138 C 180 128 158 122 128 122 C 98 122 76 128 76 138 Z"/>
+      <path d="M 119 16 L 137 16 L 137 30 L 151 30 L 151 46 L 137 46 L 137 58 C 154 62 170 72 178 84 C 186 94 188 108 186 118 C 184 132 162 140 128 140 C 94 140 72 132 70 118 C 68 106 72 92 80 82 C 90 70 104 62 119 58 L 119 46 L 105 46 L 105 30 L 119 30 Z"/>
+    </g>
+    <path d="M 42 225 C 42 232 48 236 57 236 L 199 236 C 208 236 214 232 214 225 C 214 214 202 207 184 203 L 72 203 C 54 207 42 214 42 225 Z" fill="url(#body)" stroke="#2a1f18" stroke-width="5.5"/>
+    <path d="M 58 216 C 92 209 164 209 198 216" fill="none" stroke="#a98a60" stroke-opacity="0.55" stroke-width="3"/>
+    <path d="M 58 229 C 92 224 164 224 198 229" fill="none" stroke="#ffffff" stroke-opacity="0.70" stroke-width="3.2"/>
+    <path d="M 90 138 C 90 148 104 155 122 156" fill="none" stroke="#ffffff" stroke-opacity="0.70" stroke-width="4.5"/>
+    <path d="M 102 152 C 106 168 98 184 90 196" fill="none" stroke="#ffffff" stroke-opacity="0.70" stroke-width="4.5"/>
+    <path d="M 84 106 C 90 90 100 78 112 68" fill="none" stroke="#ffffff" stroke-opacity="0.70" stroke-width="4.5"/>
+    <path d="M 122 20 L 134 20" fill="none" stroke="#ffffff" stroke-opacity="0.70" stroke-width="4.5"/>
+    <path d="M 122 34 L 134 34" fill="none" stroke="#ffffff" stroke-opacity="0.70" stroke-width="4.5"/>
+    <path d="M 86 118 C 106 126 150 126 170 118" fill="none" stroke="#a98a60" stroke-opacity="0.55" stroke-width="3.5"/>
+    <path d="M 96 82 C 104 74 112 68 120 64" fill="none" stroke="#a98a60" stroke-opacity="0.55" stroke-width="3.5"/>
+  </g>
+</svg>
