@@ -16,10 +16,16 @@ jobs:
           gcc --version | head -n 1
           python3 --version
 
-      - name: Build engine
-        run: make -j"$(nproc)"
+      - name: Install GUI build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libsdl2-dev libsdl2-ttf-dev xvfb imagemagick xdotool fonts-dejavu-core
 
-      - name: Run unit, perft and UCI tests
+      - name: Build engine and GUI
+        run: make -j"$(nproc)" all gui
+
+      - name: Run unit, perft, UCI and GUI tests
         run: make test
 
       - name: Run perft target
