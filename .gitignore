@@ -1,0 +1,4 @@
+/build/
+/mini-chess
+__pycache__/
+*.pyc
