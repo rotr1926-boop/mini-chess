@@ -1,4 +1,7 @@
 /build/
 /mini-chess
+/mini-chess-gui
 __pycache__/
 *.pyc
+*.ppm
+*.tmp
